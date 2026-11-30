@@ -10,8 +10,17 @@ window.DEFAULT_CONFIG = {
     symbolPad: 0.88,          // how much of the cell a symbol fills at size 1.0
     offsetX: 0, offsetY: 0,   // shifts the whole reel window
     top: 112,                 // y of the reel window on the 1280x720 stage
+    bleedX: 140,              // px the reel mask extends left/right so wide symbols (BONUS) can overflow the reel while spinning
     perReelX: [0,0,0,0,0],    // per-reel nudges
     perReelY: [0,0,0,0,0]
+  },
+  /* used instead of reel.* values when the screen is portrait (phones) */
+  portrait: { cellW: 172, cellH: 230, gapX: 4, symbolPad: 0.94, top: 100 },
+  bg: {
+    enabled: true, src: 'pink_bg.mp4', fit: 'fill',      // fit: fill (stretch) | cover | contain
+    speed: 1, brightness: 0.85, contrast: 1.05, saturate: 1.1, hue: 0, blur: 0, opacity: 1,
+    tint: '#000000', tintAlpha: 0, tintBlend: 'normal',  // colour wash on top of the video
+    bonus: { brightness: 0.9, contrast: 1.05, saturate: 1.2, hue: 80, blur: 0, opacity: 1, tint: '#ffb300', tintAlpha: 0.12, tintBlend: 'color' }   // used during free spins
   },
   /* pays are multiples of TOTAL bet for 3 / 4 / 5 of a kind on a payline */
   symbols: {
@@ -23,7 +32,7 @@ window.DEFAULT_CONFIG = {
     WATERMELON: { scale:1, weight:15, pays:[0.6,1.6,4],    ox:0, oy:0 },
     ORANGE:     { scale:1, weight:18, pays:[0.4,1,2.4],  ox:0, oy:0 },
     CHERRY:     { scale:1, weight:22, pays:[0.2,0.6,1.6],  ox:0, oy:0 },
-    BONUS:      { scale:1, weight:3.7,  pays:[0,0,0],        ox:0, oy:0 }
+    BONUS:      { scale:1.3, weight:3.7, pays:[1,2,3],     ox:0, oy:0 }   /* scatter pays: 3/4/5 bonus symbols, paid before the free spins start */
   },
   spin: {
     startStyle: 'bounce',     // bounce | smooth | instant
@@ -61,5 +70,11 @@ window.DEFAULT_CONFIG = {
     spinGap: 700              // ms between automatic free spins
   },
   ui: { btnScale: 1, spinScale: 1, meterWidth: 130, barGap: 18 },   // control bar sizing
-  audio: { volume: 0.7 }
+  /* win amount popup in the middle of the reels */
+  popup: { scale: 1, titleSize: 80, amountSize: 72, titleColor: '#ffd75e', amountColor: '#ffffff', font: 'Arial Black, Impact, sans-serif',
+           showPlate: true, plateColor: '#14081a', plateAlpha: 0.8, borderColor: '#ff2e93', borderWidth: 3, radius: 28, padding: 55,
+           offsetX: 0, offsetY: -20, inMs: 420, holdMs: 2000, outMs: 400 },
+  /* confetti that bursts from winning symbols / bonus landings (uses the pink glitter texture) */
+  fx: { shape: 'confetti', countMul: 3, size: 0.28, sizeVar: 0.5, speed: 1, gravity: 420, drag: 1.6, life: 1300, spin: 12, sway: 30 },
+  audio: { volume: 0.7, sfxVolumes: { click: 1, betUp: 1, betDown: 1, error: 1, open: 1, reelStart: 1, spinLoop: 1, reelStop: 1, countTick: 1, winSmall: 1, winMed: 1, winBig: 1, lineWin: 1, bonusTrigger: 1, bonusLand: 1, bonusStart: 1, bonusEnd: 1, bonusClaim: 1, freeSpin: 1, cashout: 1, rebuy: 1 } }   // sfxVolumes: per-sound level, 1 = normal (files max out at 1)
 };

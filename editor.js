@@ -35,13 +35,31 @@ window.SlotEditor = (function () {
     };
     return i;
   }
+  function checkbox(label, path) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = '<label>' + esc(label) + '</label><input type="checkbox"' + (getP(cfg(), path) ? ' checked' : '') + '>';
+    row.children[1].onchange = e => { setP(cfg(), path, e.target.checked); changed(); };
+    return row;
+  }
+  function colorRow(label, path) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = '<label>' + esc(label) + '</label><input type="color" value="' + getP(cfg(), path) + '" style="width:60px;height:26px;border:0;background:none">';
+    row.children[1].oninput = e => { setP(cfg(), path, e.target.value); changed(); };
+    return row;
+  }
+  function textRow(label, path) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = '<label>' + esc(label) + '</label><input type="text" style="flex:1;width:auto" value="' + esc(getP(cfg(), path)) + '">';
+    row.children[1].onchange = e => { setP(cfg(), path, e.target.value); changed(); };
+    return row;
+  }
   const h4 = t => { const h = document.createElement('h4'); h.textContent = t; return h; };
   const note = t => { const p = document.createElement('div'); p.className = 'note'; p.innerHTML = t; return p; };
   function button(label, fn, cls) { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
   const btnRow = (...bs) => { const d = document.createElement('div'); d.className = 'btns'; bs.forEach(b => d.appendChild(b)); return d; };
 
   /* ---- tabs ---- */
-  const TABS = [['symbols', 'Symbols'], ['reels', 'Reels'], ['spin', 'Spin'], ['game', 'Game'], ['rtp', 'RTP'], ['export', 'Export']];
+  const TABS = [['symbols', 'Symbols'], ['reels', 'Reels'], ['spin', 'Spin'], ['game', 'Game'], ['bg', 'BG'], ['sound', 'Sound'], ['popup', 'Popup'], ['rtp', 'RTP'], ['export', 'Export']];
 
   function renderSymbols() {
     const c = cfg(); const f = document.createDocumentFragment();
@@ -54,7 +72,7 @@ window.SlotEditor = (function () {
       add('Size ×', numInput('symbols.' + k + '.scale', 0.01, 0.05));
       add('Weight', numInput('symbols.' + k + '.weight', 0.5, 0));
       add('', document.createElement('span'));
-      if (k !== 'BONUS') { add('Pay ×3', numInput('symbols.' + k + '.pays.0', 0.1, 0, 0.1)); add('Pay ×4', numInput('symbols.' + k + '.pays.1', 0.1, 0, 0.1)); add('Pay ×5', numInput('symbols.' + k + '.pays.2', 0.1, 0, 0.1)); }
+      add(k === 'BONUS' ? 'Scatter ×3' : 'Pay ×3', numInput('symbols.' + k + '.pays.0', 0.1, 0, 0.1)); add(k === 'BONUS' ? 'Scatter ×4' : 'Pay ×4', numInput('symbols.' + k + '.pays.1', 0.1, 0, 0.1)); add(k === 'BONUS' ? 'Scatter ×5' : 'Pay ×5', numInput('symbols.' + k + '.pays.2', 0.1, 0, 0.1));
       add('Pos X', numInput('symbols.' + k + '.ox', 1)); add('Pos Y', numInput('symbols.' + k + '.oy', 1));
       f.appendChild(d);
     });
@@ -66,6 +84,10 @@ window.SlotEditor = (function () {
     f.appendChild(h4('Layout'));
     [['Cell width', 'reel.cellW', 80, 260, 1], ['Cell height', 'reel.cellH', 80, 200, 1], ['Reel gap', 'reel.gapX', 0, 60, 1], ['Symbol fill', 'reel.symbolPad', 0.4, 1.2, 0.01],
       ['Window X', 'reel.offsetX', -300, 300, 1], ['Window Y (top)', 'reel.top', 20, 260, 1]].forEach(a => f.appendChild(slider(...a)));
+    f.appendChild(slider('Mask bleed X', 'reel.bleedX', 0, 320, 2));
+    f.appendChild(note('Mask bleed lets wide symbols (BONUS) overflow the left/right of a reel while spinning. Raise BONUS size in the Symbols tab to see it.'));
+    f.appendChild(h4('Portrait layout (phones: screen taller than wide)'));
+    [['Cell width', 'portrait.cellW', 80, 260, 1], ['Cell height', 'portrait.cellH', 80, 400, 1], ['Reel gap', 'portrait.gapX', 0, 40, 1], ['Symbol fill', 'portrait.symbolPad', 0.4, 1.2, 0.01], ['Window top', 'portrait.top', 20, 260, 1]].forEach(a => f.appendChild(slider(...a)));
     f.appendChild(h4('Per-reel position'));
     for (let i = 0; i < cfg().reel.cols; i++) { f.appendChild(slider('Reel ' + (i + 1) + ' X', 'reel.perReelX.' + i, -80, 80, 1)); f.appendChild(slider('Reel ' + (i + 1) + ' Y', 'reel.perReelY.' + i, -80, 80, 1)); }
     return f;
@@ -96,12 +118,67 @@ window.SlotEditor = (function () {
     [['Trigger count', 'bonus.trigger', 2, 5, 1], ['Free spins', 'bonus.freeSpins', 1, 50, 1], ['Win multiplier', 'bonus.multiplier', 1, 10, 1], ['Gap between ms', 'bonus.spinGap', 200, 2000, 50]].forEach(a => f.appendChild(slider(...a)));
     f.appendChild(h4('Win presentation'));
     [['Bounce amount', 'win.bouncePx', 0, 0.4, 0.01], ['Shine', 'win.shine', 0, 1, 0.01], ['Pulse ms', 'win.pulseTime', 300, 2000, 20], ['Dim others', 'win.dimOthers', 0.1, 1, 0.01], ['All-lines ms', 'win.allLinesTime', 400, 5000, 50], ['Per-line ms', 'win.perLineTime', 400, 4000, 50],
-      ['Big win ×', 'win.bigWinX', 2, 200, 1], ['Mega win ×', 'win.megaWinX', 5, 500, 1], ['Epic win ×', 'win.epicWinX', 10, 1000, 1], ['Volume', 'audio.volume', 0, 1, 0.01]].forEach(a => f.appendChild(slider(...a)));
+      ['Big win ×', 'win.bigWinX', 2, 200, 1], ['Mega win ×', 'win.megaWinX', 5, 500, 1], ['Epic win ×', 'win.epicWinX', 10, 1000, 1]].forEach(a => f.appendChild(slider(...a)));
+    f.appendChild(h4('Win confetti'));
+    f.appendChild(select('Shape', 'fx.shape', ['confetti', 'mixed', 'circle']));
+    [['Amount', 'fx.countMul', 0.2, 12, 0.1], ['Piece size', 'fx.size', 0.04, 1, 0.01], ['Size variation', 'fx.sizeVar', 0, 1, 0.01], ['Burst speed', 'fx.speed', 0.2, 3, 0.05], ['Gravity', 'fx.gravity', 0, 1200, 10], ['Air drag', 'fx.drag', 0, 6, 0.1], ['Life ms', 'fx.life', 300, 3500, 50], ['Spin', 'fx.spin', 0, 30, 0.5], ['Flutter sway', 'fx.sway', 0, 150, 1]].forEach(a => f.appendChild(slider(...a)));
+    f.appendChild(btnRow(button('Test burst', () => Game.testBurst())));
     f.appendChild(h4('Testing'));
     const sel = document.createElement('select'); sel.innerHTML = cfg().symbolOrder.filter(k => k !== 'BONUS').map(k => '<option value="' + k + '">' + esc(cfg().labels[k]) + '</option>').join('');
     const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<label>Force 5-of-a-kind</label>'; row.appendChild(sel); f.appendChild(row);
     f.appendChild(btnRow(button('Force line win (next spin)', () => Game.forceNext('line', sel.value)), button('Force bonus (next spin)', () => Game.forceNext('bonus')),
       button('Reset player', () => { Game.state.credits = Game.cfg.game.startCredits; Game.state.bet = Game.cfg.game.startBet; Game.applyConfig(); Game.toast('Player reset'); })));
+    return f;
+  }
+
+  function bgFields(f, p, withBase) {
+    if (withBase) {
+      f.appendChild(checkbox('Video on', p + 'enabled')); f.appendChild(textRow('Video file', p + 'src'));
+      f.appendChild(select('Fit', p + 'fit', ['fill', 'cover', 'contain']));
+      f.appendChild(slider('Playback speed', p + 'speed', 0.1, 3, 0.05));
+    }
+    [['Brightness', 'brightness', 0, 2, 0.01], ['Contrast', 'contrast', 0, 2, 0.01], ['Saturation', 'saturate', 0, 3, 0.01], ['Hue shift °', 'hue', -180, 180, 1], ['Focus (blur px)', 'blur', 0, 30, 0.5], ['Opacity', 'opacity', 0, 1, 0.01]].forEach(([l, k, mn, mx, st]) => f.appendChild(slider(l, p + k, mn, mx, st)));
+    f.appendChild(colorRow('Tint colour', p + 'tint')); f.appendChild(slider('Tint amount', p + 'tintAlpha', 0, 1, 0.01));
+    f.appendChild(select('Tint blend', p + 'tintBlend', ['normal', 'multiply', 'screen', 'overlay', 'color', 'soft-light', 'hard-light', 'hue', 'color-dodge']));
+  }
+  function renderBG() {
+    const f = document.createDocumentFragment();
+    f.appendChild(h4('Background video'));
+    bgFields(f, 'bg.', true);
+    f.appendChild(h4('During free spins'));
+    f.appendChild(note('These values replace the ones above while the bonus plays (fades over ~1s). Hue shift turns the pink video another colour.'));
+    bgFields(f, 'bg.bonus.', false);
+    f.appendChild(btnRow(button('Preview bonus look (toggle)', () => { document.body.classList.toggle('bonus'); Game.applyConfig(); })));
+    return f;
+  }
+
+  function renderPopup() {
+    const f = document.createDocumentFragment();
+    f.appendChild(note('The win amount popup shown in the middle of the reels.'));
+    f.appendChild(btnRow(button('Test popup', () => Game.testPopup(), 'go')));
+    f.appendChild(h4('Text'));
+    f.appendChild(textRow('Font', 'popup.font'));
+    [['Overall size', 'popup.scale', 0.3, 2.5, 0.01], ['Title size', 'popup.titleSize', 20, 160, 1], ['Amount size', 'popup.amountSize', 20, 180, 1]].forEach(a => f.appendChild(slider(...a)));
+    f.appendChild(colorRow('Title colour', 'popup.titleColor')); f.appendChild(colorRow('Amount colour', 'popup.amountColor'));
+    f.appendChild(h4('Backing plate'));
+    f.appendChild(checkbox('Show plate', 'popup.showPlate'));
+    f.appendChild(colorRow('Plate colour', 'popup.plateColor'));
+    [['Plate opacity', 'popup.plateAlpha', 0, 1, 0.01], ['Padding', 'popup.padding', 0, 200, 1], ['Corner radius', 'popup.radius', 0, 100, 1], ['Border width', 'popup.borderWidth', 0, 14, 1]].forEach(a => f.appendChild(slider(...a)));
+    f.appendChild(colorRow('Border colour', 'popup.borderColor'));
+    f.appendChild(h4('Position & timing'));
+    [['Offset X', 'popup.offsetX', -600, 600, 1], ['Offset Y', 'popup.offsetY', -400, 400, 1], ['Pop-in ms', 'popup.inMs', 50, 1500, 10], ['Hold ms', 'popup.holdMs', 200, 6000, 50], ['Fade-out ms', 'popup.outMs', 50, 1500, 10]].forEach(a => f.appendChild(slider(...a)));
+    return f;
+  }
+  function renderSound() {
+    const f = document.createDocumentFragment();
+    f.appendChild(h4('Master')); f.appendChild(slider('Master volume', 'audio.volume', 0, 1, 0.01));
+    f.appendChild(h4('Per-sound volume'));
+    f.appendChild(note('1.00 = normal. Synth sounds can go up to 1.5×; your own files in sfx/ play at up to 100% (HTML audio limit) — lower the slider to quieten them. ▶ previews.'));
+    SlotAudio.names.forEach(n => {
+      const row = slider(n, 'audio.sfxVolumes.' + n, 0, 1.5, 0.05);
+      const b = document.createElement('button'); b.textContent = '▶'; b.style.cssText = 'padding:3px 8px;border:1px solid #8a2d74;background:#3a1646;color:#fff;border-radius:5px;cursor:pointer';
+      b.onclick = () => SlotAudio.preview(n); row.appendChild(b); f.appendChild(row);
+    });
     return f;
   }
 
@@ -164,10 +241,10 @@ window.SlotEditor = (function () {
     const f = document.createDocumentFragment();
     f.appendChild(note('Settings loaded from: <b>' + esc(Game.source) + '</b>'));
     f.appendChild(h4('Export'));
-    f.appendChild(btnRow(
-      button('Export settings.json', () => download('settings.json', JSON.stringify(cfg(), null, 2)), 'go'),
-      button('Export settings.js', () => download('settings.js', 'window.SLOT_SETTINGS = ' + JSON.stringify(cfg(), null, 2) + ';\n', 'text/javascript'))));
-    f.appendChild(note('Put the file in the game folder next to index.html. <b>settings.json</b> loads when you serve the folder (e.g. <code>python3 -m http.server</code>). <b>settings.js</b> also works when opening index.html straight from disk (file://).'));
+    const dlJson = () => download('settings.json', JSON.stringify(cfg(), null, 2));
+    const dlJs = () => download('settings.js', 'window.SLOT_SETTINGS = ' + JSON.stringify(cfg(), null, 2) + ';\n', 'text/javascript');
+    f.appendChild(btnRow(button('Export both for game folder', () => { dlJson(); setTimeout(dlJs, 400); }, 'go'), button('settings.json only', dlJson), button('settings.js only', dlJs)));
+    f.appendChild(note('<b>Put the exported file(s) in the game folder next to index.html</b> (replace the old ones). The game loads them automatically on every start, so whatever folder you ship has these settings baked in. <b>settings.json</b> is used when the game is served from a web server/host; <b>settings.js</b> is used when index.html is opened straight from disk (file://). Exporting both covers either case.'));
     f.appendChild(h4('Import'));
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.cssText = 'width:100%;margin:4px 0';
     inp.onchange = () => {
@@ -189,7 +266,7 @@ window.SlotEditor = (function () {
   function render() {
     root.querySelectorAll('header button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     bodyEl.innerHTML = '';
-    const fn = { symbols: renderSymbols, reels: renderReels, spin: renderSpin, game: renderGame, rtp: renderRTP, export: renderExport }[tab];
+    const fn = { symbols: renderSymbols, reels: renderReels, spin: renderSpin, game: renderGame, bg: renderBG, sound: renderSound, popup: renderPopup, rtp: renderRTP, export: renderExport }[tab];
     bodyEl.appendChild(fn());
     if (tab === 'rtp' && lastResult) renderRTPResult();
   }

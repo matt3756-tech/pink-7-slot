@@ -3,7 +3,9 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
-  const W = 1280, H = 720;
+  const W = 1280, H = 720;                 // design size: reels are laid out around x = 640
+  const view = { w: 1280, h: 620, scale: 1 };
+  let portrait = false, rvCache = null, world = null;
   const round2 = v => Math.round(v * 100) / 100;
   const easeOut = p => 1 - (1 - p) * (1 - p);
   const easeInOut = p => 0.5 - 0.5 * Math.cos(Math.PI * p);
@@ -27,6 +29,10 @@
     if (window.SLOT_SETTINGS) { replaceConfig(window.SLOT_SETTINGS); configSource = 'settings.js'; return; }
     try { const ls = localStorage.getItem('slot_settings_local'); if (ls) { replaceConfig(JSON.parse(ls)); configSource = 'saved in this browser'; } } catch (e) {}
   }
+
+  /* effective reel layout: portrait screens use the cfg.portrait overrides */
+  function refreshRV() { rvCache = portrait ? Object.assign({}, CFG['reel'], CFG.portrait || {}) : CFG['reel']; }
+  function RV() { return rvCache || CFG['reel']; }
 
   /* ---------- player state ---------- */
   const S = { credits: 1000, bet: 5, phase: 'ready', inBonus: false, win: 0, forced: null };
@@ -53,7 +59,7 @@
   }
 
   function geom() {
-    const R = CFG.reel;
+    const R = RV();
     const totalW = R.cols * R.cellW + (R.cols - 1) * R.gapX;
     return { totalW, left: (W - totalW) / 2 + R.offsetX, top: R.top + R.offsetY, h: R.rows * R.cellH };
   }
@@ -68,7 +74,7 @@
       this.state = 'idle'; this.offset = 0; this.kick = 0; this.vel = 0; this.t = 0; this.queue = []; this.pending = null;
       this.masked = false; this.settled = null; this.onLand = null;
       layers.reels.addChild(this.c);
-      const n = CFG.reel.rows + 2;
+      const n = RV().rows + 2;
       for (let k = 0; k < n; k++) {
         const holder = new PIXI.Container(), sprite = new PIXI.Sprite(), glow = new PIXI.Sprite();
         sprite.anchor.set(0.5); glow.anchor.set(0.5); glow.blendMode = PIXI.BLEND_MODES.ADD; glow.alpha = 0;
@@ -79,7 +85,7 @@
       this.setSpinning(false); this.layout();
     }
     fit(cell) {
-      const R = CFG.reel, sy = CFG.symbols[cell.sym], tex = TEX[cell.sym];
+      const R = RV(), sy = CFG.symbols[cell.sym], tex = TEX[cell.sym];
       const s = Math.min(R.cellW * R.symbolPad / tex.width, R.cellH * R.symbolPad / tex.height) * sy.scale;
       cell.sprite.scale.set(s); cell.glow.scale.set(s);
       cell.sprite.position.set(sy.ox, sy.oy); cell.glow.position.set(sy.ox, sy.oy);
@@ -89,13 +95,13 @@
     }
     refit() { this.cells.forEach(c => this.fit(c)); this.layout(); }
     layout() {
-      const R = CFG.reel, g = geom();
+      const R = RV(), g = geom();
       this.c.position.set(g.left + this.i * (R.cellW + R.gapX) + (R.perReelX[this.i] || 0), g.top + (R.perReelY[this.i] || 0));
-      this.mask.clear(); this.mask.beginFill(0xffffff); this.mask.drawRect(-2, 0, R.cellW + 4, R.rows * R.cellH); this.mask.endFill();
+      this.mask.clear(); this.mask.beginFill(0xffffff); const bl = R.bleedX == null ? 140 : R.bleedX; this.mask.drawRect(-bl, 0, R.cellW + 2 * bl, R.rows * R.cellH); this.mask.endFill();
       this.place();
     }
     place() {
-      const R = CFG.reel;
+      const R = RV();
       this.cells.forEach(c => c.holder.position.set(R.cellW / 2, (c.k - 1) * R.cellH + this.offset + this.kick + R.cellH / 2));
     }
     setSpinning(on) {
@@ -105,7 +111,7 @@
       if (!on && this.masked) { this.c.mask = null; this.c.removeChild(this.mask); this.masked = false; }
     }
     advance(px) {
-      const Hc = CFG.reel.cellH; this.offset += px;
+      const Hc = RV().cellH; this.offset += px;
       while (this.offset >= Hc - 1e-6) { this.offset -= Hc; this.shiftIn(); }
       this.place();
     }
@@ -122,7 +128,7 @@
       return new Promise(res => { this.settled = res; });
     }
     beginDecel() {
-      const sp = CFG.spin, R = CFG.reel, rows = R.rows, Hc = R.cellH, o = this.offset, v = sp.speed;
+      const sp = CFG.spin, R = RV(), rows = R.rows, Hc = R.cellH, o = this.offset, v = sp.speed;
       const b = sp.stopStyle === 'bounce' ? sp.bounceStopPx : 0;
       const T0 = sp.stopStyle === 'snap' ? 110 : sp.decelTime;
       const minD = v * T0 / 2000;
@@ -182,7 +188,7 @@
 
   /* ---------- frame, title, marquee bulbs ---------- */
   function drawFrame() {
-    const R = CFG.reel, g = geom(), gold = S.inBonus;
+    const R = RV(), g = geom(), gold = S.inBonus;
     const edge = gold ? 0xffc94a : 0xff2e93;
     frameG.clear();
     frameG.lineStyle(16, edge, 0.14); frameG.beginFill(0x000000, 0); frameG.drawRoundedRect(g.left - 30, g.top - 30, g.totalW + 60, g.h + 60, 34); frameG.endFill();
@@ -190,8 +196,6 @@
     for (let i = 0; i < R.cols; i++) {
       const x = g.left + i * (R.cellW + R.gapX) + (R.perReelX[i] || 0), y = g.top + (R.perReelY[i] || 0);
       frameG.lineStyle(2, edge, 0.35); frameG.beginFill(0x0b0310, 0.95); frameG.drawRoundedRect(x - 2, y - 2, R.cellW + 4, g.h + 4, 12); frameG.endFill();
-      frameG.lineStyle(1, 0xffffff, 0.07);
-      for (let r = 1; r < R.rows; r++) { frameG.moveTo(x + 8, y + r * R.cellH); frameG.lineTo(x + R.cellW - 8, y + r * R.cellH); }
     }
     // marquee bulbs around the plate
     bulbs.forEach(b => b.destroy()); bulbs = [];
@@ -223,22 +227,48 @@
     g.beginFill(0xffe790); g.drawCircle(10, 9, 4); g.endFill(); fxTex.coin = app.renderer.generateTexture(g);
     g.destroy();
   }
+  let glitterImg = null, glitterShape = null;
+  function makeGlitterTextures(img) { if (img) glitterImg = img; buildGlitter(); }
+  function buildGlitter() {
+    fxTex.glitter = []; const img = glitterImg;
+    if (!img || !img.width) return;
+    const shape = (CFG.fx && CFG.fx.shape) || 'confetti'; glitterShape = shape;
+    const size = 48;
+    for (let i = 0; i < 12; i++) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d'); if (!x) return;
+      const sw = img.width * 0.14, sx = Math.random() * (img.width - sw), sy = Math.random() * (img.height - sw);
+      x.drawImage(img, sx, sy, sw, sw, 0, 0, size, size);       // random patch of the pink glitter texture
+      x.globalCompositeOperation = 'destination-in'; x.beginPath();
+      const kind = shape === 'circle' ? 'circle' : shape === 'mixed' ? ['rect', 'circle', 'star', 'rect'][i % 4] : 'rect';
+      if (kind === 'rect') { const w = 26 + Math.random() * 18, h = 12 + Math.random() * 10; x.rect(24 - w / 2, 24 - h / 2, w, h); }
+      else if (kind === 'star') { for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4 - Math.PI / 2, r = k % 2 ? 9 : 23; x.lineTo(24 + Math.cos(an) * r, 24 + Math.sin(an) * r); } x.closePath(); }
+      else x.arc(24, 24, 22, 0, Math.PI * 2);
+      x.fill();
+      fxTex.glitter.push(PIXI.Texture.from(cv));
+    }
+  }
+  function viewBounds() { return { x0: -world.x / view.scale, x1: (view.w - world.x) / view.scale, y1: (view.h - world.y) / view.scale }; }
   const PAL = [0xff2e93, 0xffc94a, 0xffffff, 0xff8fc8, 0xffe27a];
   function spawn(tex, x, y, o) {
     const s = new PIXI.Sprite(tex); s.anchor.set(0.5); s.position.set(x, y);
     s.tint = o.tint; s.scale.set(o.scale); s.blendMode = o.add ? PIXI.BLEND_MODES.ADD : PIXI.BLEND_MODES.NORMAL;
     layers.fx.addChild(s);
-    particles.push({ s, vx: o.vx, vy: o.vy, g: o.g, life: o.life, age: 0, vr: o.vr || 0, shrink: o.shrink });
+    particles.push({ s, vx: o.vx, vy: o.vy, g: o.g, life: o.life, age: 0, vr: o.vr || 0, shrink: o.shrink, drag: o.drag || 0, sway: o.sway || 0, flip: o.flip, sc: o.scale, ph: Math.random() * 6.28 });
   }
   function burst(x, y, n, power) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, sp = (80 + Math.random() * 260) * (power || 1);
-      spawn(Math.random() < 0.5 ? fxTex.star : fxTex.dot, x, y, { tint: PAL[i % PAL.length], scale: 0.25 + Math.random() * 0.45, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, g: 380, life: 650 + Math.random() * 500, vr: (Math.random() - 0.5) * 8, add: true, shrink: true });
+    const F = CFG.fx || {}, num = (v, d) => (v == null ? d : v);
+    const cnt = Math.max(1, Math.round(n * num(F.countMul, 3))), gl = fxTex.glitter && fxTex.glitter.length;
+    for (let i = 0; i < cnt; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (80 + Math.random() * 260) * (power || 1) * num(F.speed, 1);
+      const size = Math.max(0.02, num(F.size, 0.28) * (1 + (Math.random() * 2 - 1) * num(F.sizeVar, 0.5)));
+      const o = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, g: num(F.gravity, 420), drag: num(F.drag, 1.6), life: num(F.life, 1300) * (0.7 + Math.random() * 0.6), vr: (Math.random() - 0.5) * 2 * num(F.spin, 12), sway: num(F.sway, 30), flip: true };
+      if (gl) spawn(fxTex.glitter[(Math.random() * gl) | 0], x, y, Object.assign(o, { tint: 0xffffff, scale: size, add: false }));
+      else spawn(Math.random() < 0.5 ? fxTex.star : fxTex.dot, x, y, Object.assign(o, { tint: PAL[i % PAL.length], scale: size * 1.4, add: true }));
     }
   }
   function coinRain(n) {
     for (let i = 0; i < n; i++) {
-      setTimeout(() => spawn(fxTex.coin, Math.random() * W, -20, { tint: 0xffffff, scale: 0.7 + Math.random() * 0.7, vx: (Math.random() - 0.5) * 120, vy: 120 + Math.random() * 200, g: 520, life: 2600, vr: (Math.random() - 0.5) * 10 }), Math.random() * 1400);
+      setTimeout(() => { const vb = viewBounds(); spawn(fxTex.coin, vb.x0 + Math.random() * (vb.x1 - vb.x0), -60, { tint: 0xffffff, scale: 0.7 + Math.random() * 0.7, vx: (Math.random() - 0.5) * 120, vy: 120 + Math.random() * 200, g: 520, life: 2600, vr: (Math.random() - 0.5) * 10 }); }, Math.random() * 1400);
     }
   }
 
@@ -255,7 +285,7 @@
     list.forEach(([r, row]) => { const key = r * 10 + row; if (seen.has(key)) return; seen.add(key); hl.push({ r, row, cell: cellAt(r, row) }); reels[r].c.zIndex = 5; });
     if (dim) {
       const d = Math.round(255 * CFG.win.dimOthers), tint = (d << 16) | (d << 8) | d;
-      reels.forEach((rl, r) => { for (let row = 0; row < CFG.reel.rows; row++) if (!seen.has(r * 10 + row)) cellAt(r, row).sprite.tint = tint; });
+      reels.forEach((rl, r) => { for (let row = 0; row < RV().rows; row++) if (!seen.has(r * 10 + row)) cellAt(r, row).sprite.tint = tint; });
     }
     hlStart = now;
   }
@@ -265,13 +295,13 @@
     hl.forEach(h => { h.cell.holder.scale.set(1 + CFG.win.bouncePx * e); h.cell.glow.alpha = CFG.win.shine * (0.25 + 0.75 * e); });
   }
   function cellCenter(r, row) {
-    const R = CFG.reel, rl = reels[r];
+    const R = RV(), rl = reels[r];
     return [rl.c.x + R.cellW / 2, rl.c.y + row * R.cellH + R.cellH / 2];
   }
   function drawLine(cells) {
     lineG.clear(); if (!cells) return;
     const pts = cells.map(([r, row]) => cellCenter(r, row));
-    const R = CFG.reel, first = pts[0], last = pts[pts.length - 1];
+    const R = RV(), first = pts[0], last = pts[pts.length - 1];
     const path = [[first[0] - R.cellW * 0.5, first[1]], ...pts, [last[0] + R.cellW * 0.5, last[1]]];
     [[14, 0.18], [7, 0.95]].forEach(([w, a]) => {
       lineG.lineStyle(w, w > 10 ? 0xff2e93 : 0xffe3f1, a, 0.5);
@@ -280,18 +310,33 @@
   }
 
   /* ---------- banners ---------- */
-  function showBanner(title, amount, ms) {
-    const c = new PIXI.Container(), g = geom();
-    const t1 = new PIXI.Text(title, { fontFamily: 'Arial Black, Impact, sans-serif', fontSize: 92, fontWeight: '900', fill: ['#fff2b8', '#ffb020'], stroke: '#5a2d00', strokeThickness: 10, dropShadow: true, dropShadowColor: '#ff2e93', dropShadowBlur: 22, dropShadowDistance: 0, lineJoin: 'round' });
-    const t2 = new PIXI.Text(amount, { fontFamily: 'Arial Black, Impact, sans-serif', fontSize: 70, fill: '#ffffff', stroke: '#7a0f46', strokeThickness: 8, lineJoin: 'round' });
-    t1.anchor.set(0.5); t2.anchor.set(0.5); t2.y = 86; c.addChild(t1, t2);
-    c.position.set(W / 2, g.top + g.h / 2 - 20); c.scale.set(0); layers.banner.addChild(c);
+  const popupMs = countMs => { const P = CFG.popup || {}; return (P.inMs == null ? 420 : P.inMs) + (countMs || 0) + (P.holdMs == null ? 2000 : P.holdMs) + (P.outMs == null ? 400 : P.outMs); };
+  function showBanner(title, value, countMs) {
+    const P = CFG.popup || {}, pv = (k, d) => (P[k] == null ? d : P[k]);
+    const c = new PIXI.Container(), gm = geom();
+    const ts = pv('titleSize', 80), as = pv('amountSize', 72), font = pv('font', 'Arial Black, Impact, sans-serif');
+    const inMs = pv('inMs', 420), outMs = pv('outMs', 400), ms = popupMs(countMs), sc = pv('scale', 1);
+    const t1 = new PIXI.Text(title, { fontFamily: font, fontSize: ts, fontWeight: '900', fill: pv('titleColor', '#ffd75e') });
+    const t2 = new PIXI.Text(fmt(value), { fontFamily: font, fontSize: as, fontWeight: '900', fill: pv('amountColor', '#ffffff') });
+    t1.anchor.set(0.5); t2.anchor.set(0.5);
+    const y2 = (ts + as) / 2 + 8; t2.y = y2;
+    const padX = pv('padding', 55), top = -(ts / 2 + 24), bottom = y2 + as / 2 + 24, pw = Math.max(t1.width, t2.width) + padX * 2;
+    if (countMs) t2.text = fmt(0);
+    if (pv('showPlate', true)) {
+      const plate = new PIXI.Graphics();
+      if (pv('borderWidth', 3) > 0) plate.lineStyle(pv('borderWidth', 3), parseInt(String(pv('borderColor', '#ff2e93')).slice(1), 16), 0.9);
+      plate.beginFill(parseInt(String(pv('plateColor', '#14081a')).slice(1), 16), pv('plateAlpha', 0.8));
+      plate.drawRoundedRect(-pw / 2, top, pw, bottom - top, pv('radius', 28)); plate.endFill(); c.addChild(plate);
+    }
+    c.addChild(t1, t2);
+    c.position.set(gm.left + gm.totalW / 2 + pv('offsetX', 0), gm.top + gm.h / 2 + pv('offsetY', -20)); c.scale.set(0); layers.banner.addChild(c);
     killBanner();
     const kill = () => { tw.dead = true; if (c.parent) layers.banner.removeChild(c); c.destroy({ children: true }); if (activeBanner === kill) activeBanner = null; };
     activeBanner = kill;
     const tw = tween(ms, p => {
-      const inP = Math.min(1, p * ms / 420), out = Math.max(0, (p * ms - (ms - 400)) / 400);
-      c.scale.set((1 - Math.pow(1 - inP, 3) + Math.sin(inP * Math.PI) * 0.18) * (1 - out * 0.3)); c.alpha = 1 - out;
+      const inP = Math.min(1, p * ms / Math.max(1, inMs)), out = Math.max(0, (p * ms - (ms - outMs)) / Math.max(1, outMs));
+      c.scale.set((1 - Math.pow(1 - inP, 3) + Math.sin(inP * Math.PI) * 0.18) * (1 - out * 0.3) * sc); c.alpha = 1 - out;
+      if (countMs) t2.text = fmt(round2(value * easeOut(Math.min(1, p * ms / countMs))));
     }, () => { if (activeBanner === kill) activeBanner = null; if (c.parent) layers.banner.removeChild(c); c.destroy({ children: true }); });
   }
   let activeBanner = null;
@@ -350,7 +395,7 @@
   }
 
   function buildGrid() {
-    const rows = CFG.reel.rows, cols = CFG.reel.cols, g = new Int8Array(cols * rows), names = compiled.names;
+    const rows = RV().rows, cols = RV().cols, g = new Int8Array(cols * rows), names = compiled.names;
     if (S.forced) {
       const f = S.forced; S.forced = null;
       if (f.kind === 'bonus') {
@@ -385,7 +430,7 @@
   function creditsAdd(v) { S.credits = round2(S.credits + v); saveState(); }
 
   async function spinOnce(isFree) {
-    const rows = CFG.reel.rows, cols = CFG.reel.cols, bet = S.bet, bonusCfg = CFG.bonus;
+    const rows = RV().rows, cols = RV().cols, bet = S.bet, bonusCfg = CFG.bonus;
     clearPresentation(); S.win = 0; hud();
     if (!isFree) { creditsAdd(-bet); clampBet(); S.phase = 'spinning'; hud(); refreshButtons(); }
     else SlotAudio.freeSpin();
@@ -394,40 +439,62 @@
     await runReels(names);
 
     const detail = [], scat = [];
-    const mult = SlotMath.evalGrid(compiled, g, detail);
+    SlotMath.evalGrid(compiled, g, detail, null, isFree);          // free spins: no scatter pay
     const nScat = SlotMath.countScatter(compiled, g, scat);
     const fsMul = isFree ? bonusCfg.multiplier : 1;
-    const win = round2(mult * bet * fsMul);
-    const token = presId;
     detail.forEach(d => { d.win = round2(d.mult * bet * fsMul); });
+    const lineD = detail.filter(d => !d.scatter), scatD = detail.find(d => d.scatter);
+    const lineWin = round2(lineD.reduce((a, d) => a + d.win, 0)), scatWin = scatD ? scatD.win : 0;
+    const triggers = !isFree && nScat >= bonusCfg.trigger;
+    const token = presId;
 
-    if (win > 0) {
-      S.win = win; creditsAdd(win);
-      if (isFree) { S.bonusWin = round2((S.bonusWin || 0) + win); $('fsWin').textContent = 'BONUS WIN ' + fmt(S.bonusWin); }
-      const ratio = win / bet, WN = CFG.win;
-      const cells = detail.flatMap(d => d.cells);
+    if (lineWin > 0) {
+      S.win = lineWin; creditsAdd(lineWin);
+      if (isFree) { S.bonusWin = round2((S.bonusWin || 0) + lineWin); $('fsWin').textContent = 'BONUS WIN ' + fmt(S.bonusWin); }
+      const ratio = lineWin / bet, WN = CFG.win;
+      const cells = lineD.flatMap(d => d.cells);
       setHighlight(cells, true);
       cells.forEach(([r, row]) => { const [x, y] = cellCenter(r, row); burst(x, y, ratio >= 5 ? 9 : 5, ratio >= 5 ? 1.3 : 1); });
       (ratio >= WN.bigWinX ? SlotAudio.winBig : ratio >= 4 ? SlotAudio.winMed : SlotAudio.winSmall)();
       const tier = ratio >= WN.epicWinX ? 'EPIC WIN' : ratio >= WN.megaWinX ? 'MEGA WIN' : ratio >= WN.bigWinX ? 'BIG WIN' : null;
       const ms = Math.min(3200, 600 + ratio * 70);
-      counter('hudWin', win, ms, SlotAudio.countTick); counter('hudCredits', S.credits, ms);
-      showBanner(tier || 'WIN', fmt(win), 2820);   // pops in, holds ~2s, then transitions away
+      counter('hudWin', lineWin, ms, SlotAudio.countTick); counter('hudCredits', S.credits, ms);
+      showBanner(tier || 'WIN', lineWin, 0);   // pops in, holds, then transitions away (see Popup tab)
       if (tier) coinRain(ratio >= WN.megaWinX ? 120 : 60);
     }
-    if (!isFree && nScat >= bonusCfg.trigger) S.inBonus = true;   // lock buttons before the bonus intro
+    if (triggers) S.inBonus = true;   // lock buttons before the bonus pay / intro
     S.phase = 'ready'; refreshButtons();
 
     if (isFree) {
-      if (win > 0) await wait(2600, token); else await sleep(450);
+      if (lineWin > 0) await wait(popupMs(0) - 200, token); else await sleep(450);
       return;
     }
-    if (nScat >= bonusCfg.trigger) {
-      if (win > 0) await wait(CFG.win.allLinesTime, token);
-      await runBonus(scat);
-      return;
+    if (scatWin > 0 || triggers) {
+      if (lineWin > 0) await wait(Math.min(popupMs(0), 2800), token);
+      await scatterStage(scat, lineWin, scatWin);
+      if (triggers) { await runBonus(); return; }
     }
-    if (win > 0) cyclePresentation(detail, token);   // fire and forget; SPIN skips it
+    if (lineWin > 0 && !triggers) cyclePresentation(lineD, token);   // fire and forget; SPIN skips it
+  }
+
+  /* initial bonus win: bonus symbols shine, pay counts up, then (if triggered) the free spins begin */
+  async function scatterStage(scatCells, lineWin, scatWin) {
+    setHighlight(scatCells, true); drawLine(null); SlotAudio.bonusTrigger();
+    scatCells.forEach(([r, row]) => { const [x, y] = cellCenter(r, row); burst(x, y, 16, 1.4); });
+    if (scatWin > 0) {
+      S.win = round2(lineWin + scatWin); creditsAdd(scatWin);
+      counter('hudWin', S.win, 1500, SlotAudio.countTick); counter('hudCredits', S.credits, 1500);
+      showBanner('BONUS WIN', scatWin, 1500);
+      await sleep(Math.max(1800, 420 + 1500 + (CFG.popup ? CFG.popup.holdMs : 2000) * 0.5));
+    } else await sleep(1800);
+  }
+
+  function waitClick(minDelay) {
+    return new Promise(res => {
+      const t0 = performance.now();
+      const h = () => { if (performance.now() - t0 < minDelay) return; window.removeEventListener('pointerdown', h); window.removeEventListener('keydown', h); res(); };
+      window.addEventListener('pointerdown', h); window.addEventListener('keydown', h);
+    });
   }
 
   async function cyclePresentation(detail, token) {
@@ -447,15 +514,12 @@
     }
   }
 
-  async function runBonus(scatCells) {
-    const B = CFG.bonus, token = ++presId;
-    S.inBonus = true; S.bonusWin = 0; refreshButtons();
-    setHighlight(scatCells, true); drawLine(null); SlotAudio.bonusTrigger();
-    scatCells.forEach(([r, row]) => { const [x, y] = cellCenter(r, row); burst(x, y, 22, 1.6); });
-    await sleep(2000);
-    showOverlay('<h1>FREE SPINS</h1><div class="big">' + B.freeSpins + '</div><h2>ALL WINS ×' + B.multiplier + '</h2><p>Spins start automatically</p>');
-    await sleep(3000); await hideOverlay();
-    setHighlight(null); document.body.classList.add('bonus'); drawFrame();
+  async function runBonus() {
+    const B = CFG.bonus;
+    S.inBonus = true; S.bonusWin = 0; refreshButtons(); killBanner();
+    showOverlay('<h1>FREE SPINS</h1><div class="big">' + B.freeSpins + '</div><h2>ALL WINS ×' + B.multiplier + '</h2><p class="tap">CLICK ANYWHERE TO START</p>');
+    await waitClick(500); SlotAudio.bonusStart(); await hideOverlay();
+    clearPresentation(); document.body.classList.add('bonus'); applyBg(); drawFrame();
     $('fsHud').classList.remove('hidden'); $('fsWin').textContent = 'BONUS WIN 0';
     for (let n = 1; n <= B.freeSpins; n++) {
       $('fsCount').textContent = 'FREE SPIN ' + n + '/' + B.freeSpins;
@@ -464,12 +528,14 @@
     await sleep(500); clearPresentation();
     const total = S.bonusWin;
     SlotAudio.bonusEnd();
-    showOverlay('<h1>BONUS COMPLETE</h1><h2>TOTAL BONUS WIN</h2><div class="big" id="bigTotal">0</div><p>Returning to base game…</p>');
-    const el = $('bigTotal'); let last = 0;
-    tween(1800, p => { el.textContent = fmt(round2(total * easeOut(p))); if (now - last > 90) { last = now; SlotAudio.countTick(); } }, () => { el.textContent = fmt(total); });
+    showOverlay('<h1>BONUS COMPLETE</h1><h2>TOTAL BONUS WIN</h2><div class="big" id="bigTotal">0</div><p class="tap" id="tapMsg" style="visibility:hidden">CLICK ANYWHERE TO CLAIM</p>');
+    const el = $('bigTotal'); let last = 0, counting = true;
+    const finish = () => { counting = false; el.textContent = fmt(total); $('tapMsg').style.visibility = 'visible'; };
+    const tw = tween(1800, p => { el.textContent = fmt(round2(total * easeOut(p))); if (now - last > 90) { last = now; SlotAudio.countTick(); } }, finish);
     if (total > 0) coinRain(total / S.bet >= 40 ? 140 : 70);
-    await sleep(4200); await hideOverlay();
-    document.body.classList.remove('bonus'); S.inBonus = false; $('fsHud').classList.add('hidden');
+    for (;;) { await waitClick(350); if (counting) { tw.dead = true; finish(); continue; } break; }   // 1st click completes the count, next claims
+    SlotAudio.bonusClaim(); await hideOverlay();
+    document.body.classList.remove('bonus'); applyBg(); S.inBonus = false; $('fsHud').classList.add('hidden');
     S.win = total; drawFrame(); clampBet(); S.phase = 'ready'; hud(true); counter('hudWin', 0, 0);
   }
 
@@ -502,9 +568,9 @@
       const row = (n, v) => '<tr><td>' + n + ' of a kind</td><td>' + (+v.toFixed(2)) + '× &nbsp;<small style="opacity:.7">(' + fmt(round2(v * bet)) + ')</small></td></tr>';
       return '<div class="paycard"><img src="' + SYMBOL_ASSETS[k].data + '" alt="' + CFG.labels[k] + '"><table>' + row(5, p[2]) + row(4, p[1]) + row(3, p[0]) + '</table></div>';
     }).join('');
-    const bonusCard = '<div class="paycard"><img src="' + SYMBOL_ASSETS.BONUS.data + '" alt="BONUS"><div style="font-size:13px;line-height:1.4"><b style="color:var(--gold)">' + CFG.bonus.trigger + ' BONUS</b> anywhere<br>= ' + CFG.bonus.freeSpins + ' Free Spins<br>All wins ×' + CFG.bonus.multiplier + '</div></div>';
+    const bonusCard = '<div class="paycard"><img src="' + SYMBOL_ASSETS.BONUS.data + '" alt="BONUS"><div style="font-size:13px;line-height:1.4"><b style="color:var(--gold)">BONUS</b> (max 1 per reel)<br>5 = ' + CFG.symbols.BONUS.pays[2] + '× &nbsp;4 = ' + CFG.symbols.BONUS.pays[1] + '× &nbsp;3 = ' + CFG.symbols.BONUS.pays[0] + '× bet<br>then ' + CFG.bonus.freeSpins + ' Free Spins, all wins ×' + CFG.bonus.multiplier + '</div></div>';
     openModal('<h2>Pays</h2><p>Credit values in brackets are for your current bet of ' + fmt(bet) + '. Multipliers apply to total bet.</p><h3>Symbols</h3><div class="paygrid">' + cards + bonusCard + '</div>' +
-      '<h3>Rules</h3><ul style="padding-left:20px"><li>20 paylines. Wins pay left to right on adjacent reels, starting from reel 1.</li><li>WILD substitutes for every symbol except BONUS and pays its own prize.</li><li>Only the highest win on each payline is paid; line wins are added together.</li><li>' + CFG.bonus.trigger + '+ BONUS symbols anywhere award ' + CFG.bonus.freeSpins + ' free spins at the same bet with all wins ×' + CFG.bonus.multiplier + '. Buttons lock while free spins play.</li></ul>' +
+      '<h3>Rules</h3><ul style="padding-left:20px"><li>20 paylines. Wins pay left to right on adjacent reels, starting from reel 1.</li><li>WILD substitutes for every symbol except BONUS and pays its own prize.</li><li>Only the highest win on each payline is paid; line wins are added together.</li><li>' + CFG.bonus.trigger + '+ BONUS symbols anywhere pay 3×/4×/5× the bet (scatter pay) and award ' + CFG.bonus.freeSpins + ' free spins at the same bet with all wins ×' + CFG.bonus.multiplier + '. Buttons lock while free spins play.</li></ul>' +
       '<h3>Paylines</h3><div class="lines">' + SlotMath.PAYLINES.map((l, i) => '<div>' + paylineSvg(l) + (i + 1) + '</div>').join('') + '</div>');
   }
 
@@ -527,10 +593,36 @@
     creditsAdd(CFG.game.rebuyAmount); S.bet = CFG.game.startBet; clampBet(); SlotAudio.rebuy(); hud(); toast('Rebought ' + fmt(CFG.game.rebuyAmount) + ' credits');
   }
 
-  /* ---------- fit ---------- */
+  /* ---------- stage sizing: canvas fills the stage; a "world" container scales/centres the slot ---------- */
+  function stageSize() { const st = $('stage'); return [Math.max(200, st.clientWidth || 1280), Math.max(200, st.clientHeight || 620)]; }
+  function positionWorld() {
+    if (!world) return;
+    const g = geom(), cw = g.totalW + 92, ch = g.top + g.h + 46, cx = g.left + g.totalW / 2;
+    view.scale = Math.min(view.w / cw, view.h / ch);
+    world.scale.set(view.scale);
+    world.position.set(view.w / 2 - cx * view.scale, Math.max(0, (view.h - ch * view.scale) / 2));
+    if (titleText) titleText.position.set(cx, 48);
+  }
   function fit() {
-    const r = $('stage').getBoundingClientRect(), s = Math.min(r.width / W, r.height / H);
-    app.view.style.width = Math.floor(W * s) + 'px'; app.view.style.height = Math.floor(H * s) + 'px';
+    if (!app) return;
+    const [w, h] = stageSize();
+    if (w !== view.w || h !== view.h) { view.w = w; view.h = h; app.renderer.resize(w, h); }
+    const np = w < h;
+    if (np !== portrait) { portrait = np; refreshRV(); drawFrame(); reels.forEach(r => r.refit()); }
+    positionWorld();
+  }
+
+  /* ---------- background video ---------- */
+  function applyBg() {
+    const v = $('bgVideo'), t = $('bgTint'); if (!v || !v.style) return;
+    const b = CFG.bg || {}, bon = document.body.classList.contains('bonus'), p = bon ? Object.assign({}, b, b.bonus || {}) : b;
+    v.style.display = b.enabled === false ? 'none' : '';
+    if (b.src && v.getAttribute && v.getAttribute('data-src') !== b.src) { v.setAttribute('data-src', b.src); v.src = b.src; if (v.play) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }
+    v.style.objectFit = b.fit || 'fill';
+    v.style.filter = 'brightness(' + p.brightness + ') contrast(' + p.contrast + ') saturate(' + p.saturate + ') hue-rotate(' + p.hue + 'deg) blur(' + p.blur + 'px)';
+    v.style.transform = p.blur > 0 ? 'scale(' + (1 + p.blur * 0.012) + ')' : '';
+    v.style.opacity = p.opacity; v.playbackRate = b.speed || 1;
+    t.style.background = p.tint; t.style.opacity = p.tintAlpha; t.style.mixBlendMode = p.tintBlend || 'normal';
   }
 
   /* ---------- public API (used by editor.js) ---------- */
@@ -542,9 +634,9 @@
     setTimeout(fit, 0);
   }
   function applyConfig() {
-    compiled = SlotMath.compile(CFG); applyUI();
+    compiled = SlotMath.compile(CFG); refreshRV(); applyUI(); applyBg(); SlotAudio.setSfxVolumes((CFG.audio || {}).sfxVolumes); if (glitterImg && glitterShape !== ((CFG.fx && CFG.fx.shape) || 'confetti')) buildGlitter();
     SlotAudio.setVolume(CFG.audio.volume);
-    drawFrame(); reels.forEach(r => r.refit()); clampBet(); hud(true);
+    drawFrame(); reels.forEach(r => r.refit()); positionWorld(); clampBet(); hud(true);
   }
   window.Game = {
     cfg: CFG, defaults: DEFAULTS, state: S, applyConfig,
@@ -554,6 +646,8 @@
     replaceConfig(obj) { replaceConfig(obj); applyConfig(); },
     resetDefaults() { replaceConfig(clone(DEFAULTS)); configSource = 'built-in defaults'; applyConfig(); },
     forceNext(kind, sym) { S.forced = { kind, sym }; toast('Next spin forced: ' + (kind === 'bonus' ? 'bonus trigger' : '5× ' + CFG.labels[sym])); },
+    testPopup() { showBanner('BIG WIN', 1234.5, 1200); },
+    testBurst() { const gm = geom(); burst(gm.left + gm.totalW / 2, gm.top + gm.h / 2, 12, 1.2); },
     fit, toast, deepMerge, clone
   };
 
@@ -561,17 +655,20 @@
   async function boot() {
     await loadSettings(); loadState();
     compiled = SlotMath.compile(CFG);
-    app = new PIXI.Application({ width: W, height: H, backgroundAlpha: 0, antialias: true, resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true });
+    { const [sw, sh] = stageSize(); view.w = sw; view.h = sh; portrait = sw < sh; refreshRV(); }
+    app = new PIXI.Application({ width: view.w, height: view.h, backgroundAlpha: 0, antialias: true, resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true });
     $('canvasHost').appendChild(app.view);
     await loadTextures();
     makeFxTextures();
-    ['frame', 'reels', 'lines', 'fx', 'banner'].forEach(k => { layers[k] = new PIXI.Container(); app.stage.addChild(layers[k]); });
+    if (window.PARTICLE_TEXTURE) { try { await new Promise(res => { const im = new Image(); im.onload = () => { makeGlitterTextures(im); res(); }; im.onerror = res; im.src = window.PARTICLE_TEXTURE; }); } catch (e) { console.warn('glitter texture failed', e); } }
+    world = new PIXI.Container(); app.stage.addChild(world);
+    ['frame', 'reels', 'lines', 'fx', 'banner'].forEach(k => { layers[k] = new PIXI.Container(); world.addChild(layers[k]); });
     frameG = new PIXI.Graphics(); layers.frame.addChild(frameG);
     titleText = new PIXI.Text('PINK SEVENS', { fontFamily: 'Arial Black, Impact, sans-serif', fontSize: 52, fontWeight: '900', fill: ['#ffe3f1', '#ff3d9b'], stroke: '#5a0a33', strokeThickness: 7, lineJoin: 'round', letterSpacing: 4, dropShadow: true, dropShadowColor: '#ff2e93', dropShadowBlur: 16, dropShadowDistance: 0 });
     titleText.anchor.set(0.5); titleText.position.set(W / 2, 48); layers.frame.addChild(titleText);
     lineG = new PIXI.Graphics(); layers.lines.addChild(lineG);
     drawFrame();
-    for (let i = 0; i < CFG.reel.cols; i++) reels.push(new Reel(i));
+    for (let i = 0; i < RV().cols; i++) reels.push(new Reel(i));
 
     app.ticker.add(() => {
       const dt = Math.min(app.ticker.deltaMS, 50); now += dt;
@@ -584,9 +681,11 @@
       }
       for (let i = particles.length - 1; i >= 0; i--) {
         const q = particles[i]; q.age += dt; const s = dt / 1000;
-        q.vy += q.g * s; q.s.x += q.vx * s; q.s.y += q.vy * s; q.s.rotation += q.vr * s;
+        const dr = Math.max(0, 1 - q.drag * s); q.vx *= dr; q.vy *= dr;
+        q.vy += q.g * s; q.s.x += (q.vx + Math.sin(q.age * 0.011 + q.ph) * q.sway) * s; q.s.y += q.vy * s; q.s.rotation += q.vr * s;
+        if (q.flip) q.s.scale.y = q.sc * Math.cos(q.age * 0.013 + q.ph);
         const k = q.age / q.life; if (q.shrink) q.s.alpha = 1 - k; else if (k > 0.8) q.s.alpha = (1 - k) / 0.2;
-        if (k >= 1 || q.s.y > H + 40) { layers.fx.removeChild(q.s); q.s.destroy(); particles.splice(i, 1); }
+        if (k >= 1 || q.s.y > viewBounds().y1 + 40) { layers.fx.removeChild(q.s); q.s.destroy(); particles.splice(i, 1); }
       }
       bulbs.forEach(b => { b.alpha = ((Math.floor(now / 220) + b.idx) % 3 === 0) ? 1 : 0.28; });
     });
@@ -604,9 +703,9 @@
       if ((e.code === 'Space' || e.key === 'Enter') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) && $('modal').classList.contains('hidden')) { e.preventDefault(); onSpin(); }
     });
     window.addEventListener('pointerdown', () => SlotAudio.unlock(), { once: true });
-    new ResizeObserver(fit).observe($('stage')); window.addEventListener('resize', fit);
-    SlotAudio.setVolume(CFG.audio.volume);
-    applyUI(); clampBet(); hud(true); fit(); $('loading').classList.add('hidden');
+    new ResizeObserver(fit).observe($('stage')); window.addEventListener('resize', fit); window.addEventListener('orientationchange', () => setTimeout(fit, 250));
+    SlotAudio.setVolume(CFG.audio.volume); SlotAudio.setSfxVolumes(CFG.audio.sfxVolumes);
+    applyUI(); applyBg(); clampBet(); hud(true); fit(); $('loading').classList.add('hidden');
     window.Game.ready = true; if (window.SlotEditor) window.SlotEditor.init();
   }
   window.__bootGame = boot;

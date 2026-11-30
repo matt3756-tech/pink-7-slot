@@ -45,7 +45,7 @@
   }
 
   /* returns total win as a multiple of total bet; fills detail[] and acc[] when given */
-  function evalGrid(c, g, detail, acc) {
+  function evalGrid(c, g, detail, acc, noScatter) {
     const { rows, cols, wild, bonus, pays, lines } = c;
     let total = 0;
     for (let li = 0; li < lines.length; li++) {
@@ -75,6 +75,16 @@
           const cells = [];
           for (let r = 0; r < bestCount; r++) cells.push([r, L[r]]);
           detail.push({ line: li, symbol: bestSym, count: bestCount, mult: best, cells });
+        }
+      }
+    }
+    if (!noScatter && c.bonus >= 0) {          // scatter pay: 3 / 4 / 5 BONUS anywhere
+      const cells = detail ? [] : null, n = countScatter(c, g, cells);
+      if (n >= 3) {
+        const p = c.pays[c.bonus][Math.min(n, 5) - 3] || 0;
+        if (p > 0) {
+          total += p; if (acc) acc[c.bonus] += p;
+          if (detail) detail.push({ line: -1, symbol: c.bonus, count: n, mult: p, cells, scatter: true });
         }
       }
     }
@@ -109,7 +119,7 @@
           let fsWin = 0;
           for (let f = 0; f < c.fsCount; f++) {
             spinGrid(c, g, rnd);
-            fsWin += evalGrid(c, g, null, st.accFS) * c.fsMult;
+            fsWin += evalGrid(c, g, null, st.accFS, true) * c.fsMult;
             st.fsSpins++;
           }
           st.fs += fsWin; spinTotal += fsWin;
