@@ -1,3 +1,5 @@
+https://matt3756-tech.github.io/pink-7-slot/
+
 PINK SEVENS SLOTS
 Run:   python3 -m http.server   (in this folder) -> open http://localhost:8000
        or just double-click index.html (file://) — works too; use "Export settings.js" in the editor for file:// settings.
