@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pink Sevens Slots</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="canvasHost"></div>
+    <div id="fsHud" class="hidden"><span id="fsCount">FREE SPIN 1/10</span><span id="fsWin">BONUS WIN 0</span></div>
+    <div id="overlay" class="hidden"></div>
+    <div id="loading">Loading…</div>
+  </div>
+
+  <div id="bar">
+    <div class="meter"><label>CREDITS</label><b id="hudCredits">1000</b></div>
+    <div class="betbox">
+      <button id="btnBetDown" class="ctl round" title="Bet −">−</button>
+      <div class="meter"><label>BET</label><b id="hudBet">5</b></div>
+      <button id="btnBetUp" class="ctl round" title="Bet +">+</button>
+    </div>
+    <div class="meter win"><label>WIN</label><b id="hudWin">0</b></div>
+    <button id="btnSpin" class="ctl spin">SPIN</button>
+    <div class="side">
+      <button id="btnPays" class="ctl">PAYS</button>
+      <button id="btnCash" class="ctl">CASH OUT</button>
+      <button id="btnRebuy" class="ctl hot hidden">REBUY</button>
+      <button id="btnEditor" class="ctl">EDITOR</button>
+      <button id="btnMute" class="ctl round" title="Sound">♪</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div id="modalBox"><button id="modalClose" class="ctl round x">×</button><div id="modalBody"></div></div></div>
+<div id="toast" class="hidden"></div>
+
+<aside id="editor" class="hidden"></aside>
+
+<script src="assets.js"></script>
+<script src="config.js"></script>
+<script src="math.js"></script>
+<script src="audio.js"></script>
+<!-- optional: put an exported settings.js next to this file to load settings when opening via file:// -->
+<script src="settings.js" onerror="void 0"></script>
+<script>
+/* PixiJS loader: tries ./pixi.min.js first (drop a local copy in this folder for fully offline play), then CDNs. */
+(function () {
+  const sources = ['pixi.min.js',
+    'https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.2/pixi.min.js'];
+  function boot() {
+    ['game.js', 'editor.js'].reduce((p, f) => p.then(() => new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = f; s.onload = res; s.onerror = rej; document.body.appendChild(s);
+    })), Promise.resolve()).catch(e => { document.getElementById('loading').textContent = 'Failed to load game scripts: ' + e; });
+  }
+  function load(i) {
+    if (window.PIXI) return boot();
+    if (i >= sources.length) { document.getElementById('loading').innerHTML = 'Could not load PixiJS.<br>Download <b>pixi.min.js</b> (v7) and put it next to index.html.'; return; }
+    const s = document.createElement('script'); s.src = sources[i];
+    s.onload = () => window.PIXI ? boot() : load(i + 1);
+    s.onerror = () => load(i + 1);
+    document.head.appendChild(s);
+  }
+  load(0);
+})();
+</script>
+</body>
+</html>
